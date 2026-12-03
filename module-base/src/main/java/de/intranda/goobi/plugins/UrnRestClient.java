@@ -3,6 +3,8 @@ package de.intranda.goobi.plugins;
 
 import java.io.IOException;
 import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -49,14 +51,14 @@ public class UrnRestClient {
         ConfigurationHelper cHelper = ConfigurationHelper.getInstance();
         if (cHelper.isUseProxy()) {
             try {
-                URL url = new URL(this.uri);
+                URL url = new URI(this.uri).toURL();
                 if (!cHelper.isProxyWhitelisted(url)) {
                     this.useProxy = cHelper.isUseProxy();
                     this.proxy = new HttpHost(cHelper.getProxyUrl(), cHelper.getProxyPort());
                 } else {
                     log.debug("URN PLUGIN: url was on proxy whitelist, no proxy used: " + this.uri);
                 }
-            } catch (MalformedURLException e) {
+            } catch (URISyntaxException | MalformedURLException e) {
                 log.debug("URN PLUGIN: could not convert into URL: {} ", this.uri);
             }
         }

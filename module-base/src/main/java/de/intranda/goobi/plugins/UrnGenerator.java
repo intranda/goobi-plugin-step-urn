@@ -77,7 +77,7 @@ public class UrnGenerator {
                 try (PreparedStatement sQuery1 =
                         con.prepareStatement(
                                 "SELECT " + URNID_COLUMN_NAME + " ," + URN_COLUMN_NAME + " FROM " + URN_TABLE_NAME + " WHERE " + WORKID_COLUMN_NAME
-                                + " = ? AND " + STRUCT_COLUMN_NAME + " = ? ;",
+                                        + " = ? AND " + STRUCT_COLUMN_NAME + " = ? ;",
                                 ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_UPDATABLE)) {
                     sQuery1.setString(1, workID);
                     sQuery1.setString(2, structType);
@@ -211,7 +211,7 @@ public class UrnGenerator {
                     }
                 } catch (SQLException ex) {
                     log.error("URN PLUGIN: Writing URN: " + urn.getUrn() + " to the Database failed.The Database Entry with urn_id: " + urn.getId()
-                    + "is now in an invalid State! - ProcessID:" + this.processId, ex);
+                            + "is now in an invalid State! - ProcessID:" + this.processId, ex);
                     return false;
                 }
                 return result;

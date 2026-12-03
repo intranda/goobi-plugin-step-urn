@@ -14,6 +14,9 @@ public class PatchResponseHandler extends UrnResponseHandler {
         if (status == 204) {
             return "success";
         }
+        if (status == 404) {
+            throw new UrnNotFoundException("Error: 404 -> URN is not registered");
+        }
 
         handleErrorStates();
 

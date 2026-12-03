@@ -27,8 +27,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import jakarta.json.JsonException;
-
 import org.apache.commons.configuration.SubnodeConfiguration;
 import org.goobi.beans.Step;
 import org.goobi.production.enums.LogType;
@@ -40,11 +38,13 @@ import org.goobi.production.plugin.interfaces.IStepPluginVersion2;
 
 import com.google.gson.JsonSyntaxException;
 
+import de.intranda.goobi.plugins.responsehandler.UrnNotFoundException;
 import de.sub.goobi.config.ConfigPlugins;
 import de.sub.goobi.helper.Helper;
 import de.sub.goobi.helper.VariableReplacer;
 import de.sub.goobi.helper.exceptions.DAOException;
 import de.sub.goobi.helper.exceptions.SwapException;
+import jakarta.json.JsonException;
 import lombok.Getter;
 import lombok.extern.log4j.Log4j2;
 import net.xeoh.plugins.base.annotations.PluginImplementation;
@@ -296,7 +296,18 @@ public class UrnStepPlugin implements IStepPluginVersion2 {
                 log("There were different values for METS and MODS URN for the same Element", LogType.INFO);
             }
             if (metsUrn.startsWith(namespace)) {
-                replaceSuccessful = urnClient.replaceUrls(metsUrn, urls);
+                try {
+                    replaceSuccessful = urnClient.replaceUrls(metsUrn, urls);
+                } catch (UrnNotFoundException e) {
+                    // URN exists in the record but was never registered: register it now
+                    log("URN: " + metsUrn + " is not registered yet, trying initial registration", LogType.INFO);
+                    replaceSuccessful = metsUrn.equals(urnClient.registerUrn(metsUrn, urls));
+                    if (replaceSuccessful) {
+                        log("URN: " + metsUrn + " was registered successfully", LogType.INFO);
+                    } else {
+                        log("URN: " + metsUrn + " could not be registered", LogType.ERROR);
+                    }
+                }
 
                 if (!replaceSuccessful) {
                     log("URN: " + metsUrn + " could not be updated", LogType.ERROR);
@@ -355,7 +366,7 @@ public class UrnStepPlugin implements IStepPluginVersion2 {
                         replaceSuccessful = false;
                         if (!urn.isOldEntry()) {
                             urnGenerator.removeUrnId(urn.getId());
-                            log("Couldn't register URN: " + urn.getUrn() + "with ID: " + urn.getId() + " was removed from database", LogType.ERROR);
+                            log("Couldn't register URN: " + urn.getUrn() + " with ID: " + urn.getId() + " was removed from database", LogType.ERROR);
                             throw ex;
                         } else {
                             replaceSuccessful = true;
