@@ -274,7 +274,62 @@ public class UrnStepPlugin implements IStepPluginVersion2 {
         return null;
     }
 
-    private boolean replaceUrlsOrAddUrn(DocStruct logical) throws JsonSyntaxException, IllegalArgumentException, MetadataTypeNotAllowedException,
+    /**
+     * Updates the URLs of an already existing URN. If the URN is not registered yet, an initial registration with this URN is done. URNs outside of
+     * the configured namespace are left untouched.
+     *
+     * @param existingUrn the URN found in the record
+     * @return true if the URN was updated, registered or skipped because it is outside of the namespace
+     */
+    private boolean updateExistingUrn(String existingUrn) throws IOException, JsonSyntaxException {
+        if (!existingUrn.startsWith(namespace)) {
+            log("URN: " + existingUrn + " is not part of the namespace and will not be updated", LogType.INFO);
+            return true;
+        }
+        boolean success;
+        try {
+            success = urnClient.replaceUrls(existingUrn, urls);
+        } catch (UrnNotFoundException e) {
+            // URN exists in the record but was never registered: register it now
+            log("URN: " + existingUrn + " is not registered yet, trying initial registration", LogType.INFO);
+            success = existingUrn.equals(urnClient.registerUrn(existingUrn, urls));
+            if (success) {
+                log("URN: " + existingUrn + " was registered successfully", LogType.INFO);
+            } else {
+                log("URN: " + existingUrn + " could not be registered", LogType.ERROR);
+            }
+            return success;
+        }
+
+        if (!success) {
+            log("URN: " + existingUrn + " could not be updated", LogType.ERROR);
+        } else {
+            log("URN: " + existingUrn + " was updated successfully", LogType.DEBUG);
+        }
+        return success;
+    }
+
+    /**
+     * Checks the given physical element and all of its children for existing URNs and updates them. No new URNs are generated for physical
+     * elements.
+     *
+     * @param physical physical DocStruct element
+     */
+    private void updatePhysicalUrns(DocStruct physical) throws IOException, JsonSyntaxException {
+        String existingUrn = findExistingUrn(physical, metsUrnType);
+        if (existingUrn != null && !updateExistingUrn(existingUrn)) {
+            successful = false;
+        }
+
+        List<DocStruct> children = physical.getAllChildren();
+        if (children != null) {
+            for (DocStruct child : children) {
+                updatePhysicalUrns(child);
+            }
+        }
+    }
+
+    private boolean replaceUrlsOrAddUrn(DocStruct logical)throws JsonSyntaxException, IllegalArgumentException, MetadataTypeNotAllowedException,
             IOException, InterruptedException, WriteException, PreferencesException, SwapException, SQLException, UrnDatabaseException {
         boolean foundExistingUrn = false;
         boolean replaceSuccessful = false;
@@ -295,30 +350,7 @@ public class UrnStepPlugin implements IStepPluginVersion2 {
             if (modsUrn != null && !metsUrn.equals(modsUrn)) {
                 log("There were different values for METS and MODS URN for the same Element", LogType.INFO);
             }
-            if (metsUrn.startsWith(namespace)) {
-                try {
-                    replaceSuccessful = urnClient.replaceUrls(metsUrn, urls);
-                } catch (UrnNotFoundException e) {
-                    // URN exists in the record but was never registered: register it now
-                    log("URN: " + metsUrn + " is not registered yet, trying initial registration", LogType.INFO);
-                    replaceSuccessful = metsUrn.equals(urnClient.registerUrn(metsUrn, urls));
-                    if (replaceSuccessful) {
-                        log("URN: " + metsUrn + " was registered successfully", LogType.INFO);
-                    } else {
-                        log("URN: " + metsUrn + " could not be registered", LogType.ERROR);
-                    }
-                }
-
-                if (!replaceSuccessful) {
-                    log("URN: " + metsUrn + " could not be updated", LogType.ERROR);
-                } else {
-                    log("URN: " + metsUrn + " was updated successfully", LogType.DEBUG);
-                }
-            } else {
-                replaceSuccessful = true;
-                log("URN: " + metsUrn + "is not part of the namespace and will not be updated", LogType.INFO);
-            }
-
+            replaceSuccessful = updateExistingUrn(metsUrn);
         }
 
         // if no URN found yet register a new one
@@ -416,6 +448,13 @@ public class UrnStepPlugin implements IStepPluginVersion2 {
             urls.add(replacer.replace(publicationUrl));
 
             setUrn(ds);
+
+            // physical elements: only update existing URNs, never generate new ones
+            DocStruct physical = ff.getDigitalDocument().getPhysicalDocStruct();
+            if (physical != null) {
+                updatePhysicalUrns(physical);
+            }
+
             step.getProzess().writeMetadataFile(ff);
 
         } catch (ReadException | JsonException | PreferencesException | WriteException | IOException | IllegalArgumentException | InterruptedException
